@@ -1,0 +1,895 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stellar Girl — Космический Платформер</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { 
+    width: 100%; height: 100%; overflow: hidden; 
+    background: #000; 
+    font-family: 'Segoe UI', 'Helvetica Neue', sans-serif; 
+    color: #fff;
+    user-select: none;
+  }
+  #game { display: block; width: 100vw; height: 100vh; cursor: default; }
+  #ui { position: fixed; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 10; }
+  .panel { 
+    position: absolute; top: 16px; left: 16px; 
+    background: rgba(10, 5, 30, 0.7); 
+    border: 1px solid rgba(150, 120, 255, 0.4); 
+    border-radius: 12px; padding: 10px 16px; 
+    backdrop-filter: blur(10px); font-size: 14px;
+  }
+  .panel.right { left: auto; right: 16px; text-align: right; }
+  .panel .label { color: #a89cff; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; }
+  .panel .value { font-size: 22px; font-weight: 700; color: #fff; text-shadow: 0 0 10px rgba(168, 156, 255, 0.6); }
+  #hint { 
+    position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%); 
+    background: rgba(10, 5, 30, 0.8); border: 1px solid rgba(255, 123, 213, 0.5); 
+    border-radius: 20px; padding: 12px 28px; font-size: 15px; 
+    opacity: 0; transition: opacity 0.4s; pointer-events: none;
+    box-shadow: 0 0 30px rgba(255, 123, 213, 0.3); max-width: 500px; text-align: center;
+  }
+  #hint.show { opacity: 1; }
+  .overlay { 
+    position: fixed; inset: 0; 
+    background: radial-gradient(ellipse at center, rgba(40, 20, 80, 0.9), rgba(5, 0, 20, 0.98)); 
+    display: flex; flex-direction: column; align-items: center; justify-content: center; 
+    z-index: 20; pointer-events: auto; backdrop-filter: blur(8px);
+  }
+  .overlay h1 { 
+    font-size: 64px; 
+    background: linear-gradient(135deg, #ff7bd5, #a89cff, #7bdfff); 
+    -webkit-background-clip: text; background-clip: text; color: transparent; 
+    margin-bottom: 12px; letter-spacing: 3px;
+  }
+  .overlay h2 { font-size: 36px; color: #fff; margin-bottom: 24px; }
+  .overlay p { font-size: 17px; color: #c8bfff; max-width: 520px; text-align: center; line-height: 1.7; margin-bottom: 20px; }
+  .overlay .keys { display: flex; gap: 16px; margin: 24px 0; flex-wrap: wrap; justify-content: center; }
+  .key { 
+    background: rgba(150, 120, 255, 0.15); border: 1px solid rgba(150, 120, 255, 0.5); 
+    border-radius: 10px; padding: 12px 18px; font-size: 13px; text-align: center;
+  }
+  .key b { color: #ff7bd5; display: block; font-size: 18px; margin-bottom: 4px; }
+  button { 
+    background: linear-gradient(135deg, #ff7bd5, #a89cff); color: #fff; border: none; 
+    padding: 16px 48px; font-size: 18px; font-weight: 700; border-radius: 30px; 
+    cursor: pointer; margin-top: 24px; letter-spacing: 1.5px; 
+    box-shadow: 0 0 40px rgba(168, 156, 255, 0.5); transition: all 0.3s; text-transform: uppercase;
+  }
+  button:hover { transform: scale(1.05); box-shadow: 0 0 60px rgba(255, 123, 213, 0.7); }
+  .mentor { 
+    background: rgba(255, 123, 213, 0.12); border: 1px solid rgba(255, 123, 213, 0.4); 
+    border-radius: 14px; padding: 16px 24px; margin: 16px 0; 
+    max-width: 580px; font-size: 15px; line-height: 1.7; color: #ffd6ee;
+  }
+  .mentor b { color: #ff7bd5; }
+  .hidden { display: none !important; }
+  .stats { display: flex; gap: 24px; margin: 20px 0; flex-wrap: wrap; justify-content: center; }
+  .stat-item { text-align: center; }
+  .stat-item .num { 
+    font-size: 32px; font-weight: 700;
+    background: linear-gradient(135deg, #ffe066, #ffb84d);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .stat-item .label { font-size: 12px; color: #a89cff; text-transform: uppercase; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui">
+  <div class="panel">
+    <div class="label">Уровень</div>
+    <div class="value" id="lvl">1</div>
+  </div>
+  <div class="panel" style="left: 140px;">
+    <div class="label">Звёзды</div>
+    <div class="value" id="stars">0</div>
+  </div>
+  <div class="panel right">
+    <div class="label">Жизни</div>
+    <div class="value" id="lives">♥♥♥</div>
+  </div>
+  <div id="hint"></div>
+</div>
+
+<div id="menu" class="overlay">
+  <h1>STELLAR GIRL</h1>
+  <p style="font-size:19px; color:#ff7bd5; margin-bottom: 8px;">Космическое путешествие маленькой астронавтки</p>
+  <p style="font-size: 15px;">Собирай звёзды, побеждай врагов и доберись до портала в конце каждого уровня.</p>
+  <div class="keys">
+    <div class="key"><b>A / D</b>или ← →<br>Движение</div>
+    <div class="key"><b>SPACE</b>или W<br>Прыжок</div>
+    <div class="key"><b>R</b><br>Рестарт уровня</div>
+  </div>
+  <button id="startBtn">НАЧАТЬ ПУТЕШЕСТВИЕ</button>
+</div>
+
+<div id="tutorial" class="overlay hidden">
+  <h2>Урок 1: Первые шаги в космосе</h2>
+  <p>Добро пожаловать, маленькая астронавтка! Впереди — бесконечный космос.<br>Твоя задача — добраться до <b style="color:#7bdfff">портала</b> в конце уровня.</p>
+  <div class="mentor">
+    <b>💡 Подсказка:</b> На этом уровне платформы широкие, а расстояния короткие. Просто иди вперёд и собирай звёзды ✨.
+  </div>
+  <button id="tutorialStartBtn">ПОЕХАЛИ!</button>
+</div>
+
+<div id="levelComplete" class="overlay hidden">
+  <h1 id="lcTitle">УРОВЕНЬ ПРОЙДЕН!</h1>
+  <div class="stats">
+    <div class="stat-item"><div class="num" id="lcStars">0</div><div class="label">Звёзд собрано</div></div>
+    <div class="stat-item"><div class="num" id="lcTotal">0</div><div class="label">Всего звёзд</div></div>
+  </div>
+  <div class="mentor" id="lcMentor"></div>
+  <button id="nextLevelBtn">СЛЕДУЮЩИЙ УРОВЕНЬ →</button>
+</div>
+
+<div id="gameOver" class="overlay hidden">
+  <h1 style="background:linear-gradient(135deg,#ff4d6d,#ff7bd5);-webkit-background-clip:text;background-clip:text;color:transparent;">МИССИЯ ПРЕРВАНА</h1>
+  <div class="stats">
+    <div class="stat-item"><div class="num" id="goLevel">1</div><div class="label">Достигнут уровень</div></div>
+    <div class="stat-item"><div class="num" id="goStars">0</div><div class="label">Всего звёзд</div></div>
+  </div>
+  <div class="mentor">
+    <b>👩‍🚀 Наставник:</b> Не расстраивайся! В космосе падения — это часть пути. Попробуй ещё раз.
+  </div>
+  <button id="retryBtn">ПОПРОБОВАТЬ СНОВА</button>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+let W = 0, H = 0;
+function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+function mulberry32(seed) {
+  return function() {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = seed;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function lerp(a, b, t) { return a + (b - a) * t; }
+function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+function aabb(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.code === 'KeyR' && gameState === 'PLAYING') restartLevel();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const screenShake = { x: 0, y: 0, intensity: 0, duration: 0 };
+function triggerShake(intensity, duration) {
+  screenShake.intensity = intensity;
+  screenShake.duration = duration;
+}
+function updateShake(dt) {
+  if (screenShake.duration > 0) {
+    screenShake.duration -= dt;
+    screenShake.x = (Math.random() - 0.5) * screenShake.intensity;
+    screenShake.y = (Math.random() - 0.5) * screenShake.intensity;
+    screenShake.intensity *= 0.9;
+  } else {
+    screenShake.x = 0; screenShake.y = 0;
+  }
+}
+
+const player = {
+  x: 100, y: 0, w: 28, h: 44,
+  vx: 0, vy: 0,
+  onGround: false,
+  facing: 1,
+  animTime: 0,
+  coyote: 0,
+  jumpBuffer: 0,
+  lives: 3,
+  invuln: 0,
+  stuckTimer: 0,
+  lastX: 100,
+  reset(x, y) {
+    this.x = x; this.y = y; this.vx = 0; this.vy = 0;
+    this.onGround = false; this.stuckTimer = 0; this.lastX = x;
+  }
+};
+
+function levelParams(n) {
+  const t = Math.min(n - 1, 20);
+  return {
+    length: 3500 + t * 400,
+    platMinW: Math.max(70, 140 - t * 5),
+    platMaxW: Math.max(100, 220 - t * 6),
+    gapMin: 60 + t * 6,
+    gapMax: 100 + t * 10,
+    heightVar: 30 + t * 8,
+    movingChance: Math.min(0.45, t * 0.04),
+    movingSpeed: 40 + t * 8,
+    enemyChance: n === 1 ? 0 : Math.min(0.35, (t - 1) * 0.05),
+    jumpPower: 520,
+    gravity: 1600,
+    moveSpeed: 240,
+    accel: 1800,
+    friction: 1400,
+    isTutorial: n === 1
+  };
+}
+
+let level = null;
+function generateLevel(n) {
+  const p = levelParams(n);
+  const rng = mulberry32(0xC0FFEE + n * 1337);
+  const platforms = [];
+  const stars = [];
+  const enemies = [];
+
+  platforms.push({ x: 0, y: H - 120, w: 300, h: 24, type: 'static', hue: 260, baseX: 0, baseY: H - 120, dx: 0, dy: 0 });
+
+  let cx = 300;
+  let cy = H - 120;
+
+  while (cx < p.length) {
+    const gap = p.gapMin + rng() * (p.gapMax - p.gapMin);
+    const w = p.platMinW + rng() * (p.platMaxW - p.platMinW);
+    const dy = (rng() - 0.5) * p.heightVar * 2;
+    cy = clamp(cy + dy, H - 340, H - 90);
+    cx += gap;
+
+    const maxJumpDist = (p.jumpPower * p.jumpPower) / (2 * p.gravity) * 2.2;
+    if (gap > maxJumpDist * 0.85) {
+      const midX = cx - gap / 2;
+      const midY = cy - 20;
+      platforms.push({ x: midX - 40, y: midY, w: 80, h: 20, type: 'static', hue: 260, baseX: midX - 40, baseY: midY, dx: 0, dy: 0 });
+    }
+
+    let type = 'static';
+    let moveAxis = 'y', moveAmp = 0, moveSpd = 0, movePhase = 0;
+    if (rng() < p.movingChance && cx > 600) {
+      type = 'moving';
+      moveAxis = rng() < 0.5 ? 'x' : 'y';
+      moveAmp = 30 + rng() * 40;
+      moveSpd = p.movingSpeed * (0.7 + rng() * 0.6);
+      movePhase = rng() * Math.PI * 2;
+    }
+
+    platforms.push({
+      x: cx, y: cy, w, h: 22, type,
+      baseX: cx, baseY: cy,
+      moveAxis, moveAmp, moveSpd, movePhase,
+      hue: 240 + rng() * 80, dx: 0, dy: 0
+    });
+
+    // ЗВЁЗДЫ: теперь ЧУТЬ ниже — 30-55 пикселей над платформой
+    if (rng() < 0.9 && w > 60) {
+      const starCount = 1 + Math.floor(rng() * 4);
+      const spacing = w / (starCount + 1);
+      
+      for (let i = 0; i < starCount; i++) {
+        const starX = cx + spacing * (i + 1);
+        const starY = cy - 30 - rng() * 25; // было 50 + rng()*30, стало 30 + rng()*25
+        stars.push({
+          x: starX,
+          y: starY,
+          collected: false,
+          bob: rng() * Math.PI * 2
+        });
+      }
+    }
+
+    if (rng() < p.enemyChance && cx > 800) {
+      enemies.push({
+        x: cx + w / 2, y: cy - 80,
+        baseX: cx + w / 2, baseY: cy - 80,
+        w: 30, h: 30,
+        phase: rng() * Math.PI * 2,
+        alive: true,
+        hue: 0 + rng() * 40
+      });
+    }
+
+    cx += w;
+  }
+
+  const finishX = cx + 100;
+  const finishY = H - 150;
+  platforms.push({ x: finishX, y: finishY, w: 200, h: 24, type: 'finish', hue: 180, baseX: finishX, baseY: finishY, dx: 0, dy: 0 });
+
+  const portal = { x: finishX + 80, y: finishY - 70, r: 30 };
+  return { platforms, stars, enemies, portal, params: p, length: finishX + 300 };
+}
+
+const camera = { x: 0, y: 0, targetX: 0, targetY: 0 };
+function updateCamera() {
+  camera.targetX = player.x - W * 0.35;
+  camera.targetY = clamp(player.y - H * 0.5, -200, 200);
+  camera.x = lerp(camera.x, camera.targetX, 0.12);
+  camera.y = lerp(camera.y, camera.targetY, 0.08);
+  camera.x = Math.max(0, camera.x);
+}
+
+const bgStars = [];
+for (let i = 0; i < 250; i++) {
+  bgStars.push({
+    x: Math.random() * 4000, y: Math.random() * 1200,
+    r: Math.random() * 2 + 0.3,
+    depth: Math.random() * 0.8 + 0.2,
+    tw: Math.random() * Math.PI * 2
+  });
+}
+const nebulae = [];
+for (let i = 0; i < 8; i++) {
+  nebulae.push({
+    x: Math.random() * 6000, y: Math.random() * 800,
+    r: 200 + Math.random() * 300,
+    hue: Math.random() * 360,
+    depth: 0.1 + Math.random() * 0.3
+  });
+}
+
+function drawBackground() {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0a0420');
+  g.addColorStop(0.5, '#1a0a3a');
+  g.addColorStop(1, '#2a0a4a');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, H);
+
+  for (const n of nebulae) {
+    const px = n.x - camera.x * n.depth;
+    const py = n.y - camera.y * n.depth * 0.3;
+    const grad = ctx.createRadialGradient(px, py, 0, px, py, n.r);
+    grad.addColorStop(0, `hsla(${n.hue}, 80%, 60%, 0.2)`);
+    grad.addColorStop(1, `hsla(${n.hue}, 80%, 60%, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(px - n.r, py - n.r, n.r * 2, n.r * 2);
+  }
+
+  const t = performance.now() / 1000;
+  for (const s of bgStars) {
+    const px = ((s.x - camera.x * s.depth) % 4000 + 4000) % 4000 - 200;
+    const py = s.y - camera.y * s.depth * 0.2;
+    const alpha = 0.5 + 0.5 * Math.sin(t * 2 + s.tw);
+    ctx.fillStyle = `rgba(255, 255, 255, ${alpha * s.depth})`;
+    ctx.beginPath();
+    ctx.arc(px, py, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawPlayer() {
+  const px = player.x - camera.x + screenShake.x;
+  const py = player.y - camera.y + screenShake.y;
+  const t = player.animTime;
+  const walking = player.onGround && Math.abs(player.vx) > 20;
+  const bob = walking ? Math.sin(t * 12) * 2 : 0;
+  const legSwing = walking ? Math.sin(t * 12) * 6 : 0;
+  const armSwing = walking ? Math.sin(t * 12) * 4 : 0;
+
+  ctx.save();
+  ctx.translate(px + player.w / 2, py + player.h / 2 + bob);
+  ctx.scale(player.facing, 1);
+
+  if (player.invuln > 0 && Math.floor(player.invuln * 10) % 2 === 0) {
+    ctx.globalAlpha = 0.4;
+  }
+
+  const glow = ctx.createRadialGradient(0, 0, 5, 0, 0, 45);
+  glow.addColorStop(0, 'rgba(255, 123, 213, 0.3)');
+  glow.addColorStop(1, 'rgba(255, 123, 213, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(-45, -45, 90, 90);
+
+  ctx.fillStyle = '#4a3a7a';
+  ctx.fillRect(-8, 10 + legSwing * 0.3, 6, 12);
+  ctx.fillRect(2, 10 - legSwing * 0.3, 6, 12);
+  ctx.fillStyle = '#ff7bd5';
+  ctx.fillRect(-9, 20 + legSwing * 0.3, 8, 3);
+  ctx.fillRect(1, 20 - legSwing * 0.3, 8, 3);
+
+  ctx.fillStyle = '#f0e8ff';
+  ctx.fillRect(-10, -4, 20, 16);
+  ctx.fillStyle = '#a89cff';
+  ctx.fillRect(-10, 2, 20, 2);
+  ctx.fillStyle = '#ff7bd5';
+  ctx.beginPath();
+  ctx.arc(0, -1, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#f0e8ff';
+  ctx.fillRect(-13, -2 - armSwing, 4, 10);
+  ctx.fillRect(9, -2 + armSwing, 4, 10);
+  ctx.fillStyle = '#ff7bd5';
+  ctx.fillRect(-13, 7 - armSwing, 4, 3);
+  ctx.fillRect(9, 7 + armSwing, 4, 3);
+
+  ctx.fillStyle = '#e8e0ff';
+  ctx.beginPath();
+  ctx.arc(0, -12, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#1a0a3a';
+  ctx.beginPath();
+  ctx.arc(2, -12, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(120, 220, 255, 0.7)';
+  ctx.beginPath();
+  ctx.arc(4, -14, 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ff7bd5';
+  ctx.beginPath();
+  ctx.moveTo(-10, -14);
+  ctx.quadraticCurveTo(-14, -8, -12, -2);
+  ctx.quadraticCurveTo(-9, -6, -8, -10);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-10, -18);
+  ctx.quadraticCurveTo(-16, -22, -14, -26);
+  ctx.quadraticCurveTo(-8, -22, -8, -18);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawPlatform(p) {
+  const x = p.x - camera.x + screenShake.x;
+  const y = p.y - camera.y + screenShake.y;
+  if (x + p.w < -50 || x > W + 50) return;
+
+  const hue = p.hue || 260;
+  ctx.save();
+  ctx.shadowColor = `hsl(${hue}, 80%, 60%)`;
+  ctx.shadowBlur = 15;
+
+  const grad = ctx.createLinearGradient(x, y, x, y + p.h);
+  grad.addColorStop(0, `hsl(${hue}, 70%, 55%)`);
+  grad.addColorStop(1, `hsl(${hue}, 70%, 30%)`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, y, p.w, p.h);
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = `hsl(${hue}, 90%, 80%)`;
+  ctx.fillRect(x, y, p.w, 2);
+
+  ctx.fillStyle = `hsla(${hue}, 90%, 85%, 0.6)`;
+  for (let i = 6; i < p.w - 4; i += 14) {
+    ctx.fillRect(x + i, y + 8, 2, 2);
+  }
+
+  if (p.type === 'finish') {
+    ctx.fillStyle = '#7bdfff';
+    ctx.fillRect(x, y, p.w, 2);
+  }
+  ctx.restore();
+}
+
+function drawStar5(cx, cy, outerR, innerR, rotation) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2 - Math.PI / 2 + rotation;
+    const r = i % 2 === 0 ? outerR : innerR;
+    const x = cx + Math.cos(angle) * r;
+    const y = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+}
+
+function drawStar(s) {
+  if (s.collected) return;
+  const x = s.x - camera.x + screenShake.x;
+  const y = s.y - camera.y + screenShake.y + Math.sin(performance.now() / 400 + s.bob) * 4;
+  if (x < -30 || x > W + 30) return;
+
+  ctx.save();
+  ctx.shadowColor = '#ffe066';
+  ctx.shadowBlur = 25;
+  ctx.fillStyle = '#ffe066';
+  drawStar5(x, y, 12, 5, performance.now() / 800);
+  ctx.fill();
+  
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255, 255, 220, 0.8)';
+  drawStar5(x, y, 6, 2.5, performance.now() / 800);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawEnemy(e) {
+  if (!e.alive) return;
+  const x = e.x - camera.x + screenShake.x;
+  const y = e.y - camera.y + screenShake.y;
+  if (x < -50 || x > W + 50) return;
+
+  ctx.save();
+  ctx.translate(x, y);
+  const pulse = 1 + Math.sin(performance.now() / 200 + e.phase) * 0.1;
+  ctx.scale(pulse, pulse);
+
+  ctx.shadowColor = `hsl(${e.hue}, 90%, 60%)`;
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = `hsl(${e.hue}, 80%, 50%)`;
+  ctx.beginPath();
+  ctx.arc(0, 0, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = `hsl(${e.hue}, 90%, 70%)`;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 12, Math.sin(a) * 12);
+    ctx.lineTo(Math.cos(a) * 20, Math.sin(a) * 20);
+    ctx.lineTo(Math.cos(a + 0.2) * 12, Math.sin(a + 0.2) * 12);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(-4, -2, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(4, -2, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(-4, -2, 1.5, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(4, -2, 1.5, 0, Math.PI * 2); ctx.fill();
+
+  ctx.restore();
+}
+
+function drawPortal(p) {
+  const x = p.x - camera.x + screenShake.x;
+  const y = p.y - camera.y + screenShake.y;
+  if (x < -100 || x > W + 100) return;
+  const t = performance.now() / 500;
+
+  ctx.save();
+  ctx.translate(x, y);
+  for (let i = 0; i < 3; i++) {
+    const r = p.r + i * 8 + Math.sin(t + i) * 3;
+    ctx.strokeStyle = `hsla(${180 + i * 30}, 90%, 70%, ${0.8 - i * 0.2})`;
+    ctx.lineWidth = 3;
+    ctx.shadowColor = `hsl(${180 + i * 30}, 90%, 70%)`;
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.rotate(t);
+  ctx.fillStyle = 'rgba(123, 223, 255, 0.3)';
+  ctx.beginPath();
+  ctx.arc(0, 0, p.r - 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+const particles = [];
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 200,
+      vy: (Math.random() - 0.5) * 200 - 50,
+      life: 0.6 + Math.random() * 0.4,
+      maxLife: 1,
+      color,
+      size: 2 + Math.random() * 3
+    });
+  }
+}
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 400 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+}
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = p.life / p.maxLife;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - camera.x + screenShake.x, p.y - camera.y + screenShake.y, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function updatePlayer(dt) {
+  const p = level.params;
+
+  let input = 0;
+  if (keys['ArrowLeft'] || keys['KeyA']) input -= 1;
+  if (keys['ArrowRight'] || keys['KeyD']) input += 1;
+
+  if (input !== 0) {
+    player.vx += input * p.accel * dt;
+    player.vx = clamp(player.vx, -p.moveSpeed, p.moveSpeed);
+    player.facing = input;
+  } else {
+    if (player.vx > 0) player.vx = Math.max(0, player.vx - p.friction * dt);
+    else if (player.vx < 0) player.vx = Math.min(0, player.vx + p.friction * dt);
+  }
+
+  if (keys['Space'] || keys['ArrowUp'] || keys['KeyW']) {
+    player.jumpBuffer = 0.12;
+  } else {
+    player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+  }
+  player.coyote = Math.max(0, player.coyote - dt);
+
+  if (player.jumpBuffer > 0 && (player.onGround || player.coyote > 0)) {
+    player.vy = -p.jumpPower;
+    player.onGround = false;
+    player.coyote = 0;
+    player.jumpBuffer = 0;
+    spawnParticles(player.x + player.w / 2, player.y + player.h, '#a89cff', 6);
+  }
+
+  player.vy += p.gravity * dt;
+  player.vy = Math.min(player.vy, 900);
+
+  player.x += player.vx * dt;
+  for (const pl of level.platforms) {
+    if (pl.type === 'finish') continue;
+    if (aabb(player, pl)) {
+      if (player.vx > 0) player.x = pl.x - player.w;
+      else if (player.vx < 0) player.x = pl.x + pl.w;
+      player.vx = 0;
+    }
+  }
+
+  player.y += player.vy * dt;
+  const wasOnGround = player.onGround;
+  player.onGround = false;
+  for (const pl of level.platforms) {
+    if (pl.type === 'finish') continue;
+    if (aabb(player, pl)) {
+      if (player.vy > 0) {
+        player.y = pl.y - player.h;
+        player.vy = 0;
+        player.onGround = true;
+      } else if (player.vy < 0) {
+        player.y = pl.y + pl.h;
+        player.vy = 0;
+      }
+    }
+  }
+  if (wasOnGround && !player.onGround && player.vy >= 0) {
+    player.coyote = 0.1;
+  }
+
+  if (player.y > H + 200) {
+    hurtPlayer(true);
+  }
+
+  if (Math.abs(player.x - player.lastX) < 1) {
+    player.stuckTimer += dt;
+    if (player.stuckTimer > 5) {
+      restartLevel();
+      showHint('Ты застряла — возвращаемся!', 2000);
+    }
+  } else {
+    player.stuckTimer = 0;
+    player.lastX = player.x;
+  }
+
+  player.invuln = Math.max(0, player.invuln - dt);
+  player.animTime += dt;
+}
+
+function hurtPlayer(fell) {
+  if (player.invuln > 0 && !fell) return;
+  player.lives--;
+  updateLivesUI();
+  spawnParticles(player.x + player.w / 2, player.y + player.h / 2, '#ff4d6d', 20);
+  triggerShake(12, 0.3);
+  if (player.lives <= 0) {
+    gameOver();
+  } else {
+    let spawnX = 100, spawnY = H - 200;
+    for (const pl of level.platforms) {
+      if (pl.x < player.x && pl.type !== 'finish') {
+        spawnX = pl.x + 20;
+        spawnY = pl.y - player.h - 5;
+      }
+    }
+    player.reset(spawnX, spawnY);
+    player.invuln = 1.5;
+  }
+}
+
+function updateLevel(dt) {
+  const t = performance.now() / 1000;
+  for (const pl of level.platforms) {
+    if (pl.type === 'moving') {
+      const prevX = pl.x, prevY = pl.y;
+      if (pl.moveAxis === 'x') pl.x = pl.baseX + Math.sin(t * pl.moveSpd / 30 + pl.movePhase) * pl.moveAmp;
+      else pl.y = pl.baseY + Math.sin(t * pl.moveSpd / 30 + pl.movePhase) * pl.moveAmp;
+      pl.dx = pl.x - prevX;
+      pl.dy = pl.y - prevY;
+    } else {
+      pl.dx = 0; pl.dy = 0;
+    }
+  }
+
+  for (const pl of level.platforms) {
+    if (pl.type !== 'moving') continue;
+    if (player.onGround &&
+        player.x + player.w > pl.x && player.x < pl.x + pl.w &&
+        Math.abs(player.y + player.h - pl.y) < 2) {
+      player.x += pl.dx;
+      player.y += pl.dy;
+    }
+  }
+
+  for (const e of level.enemies) {
+    if (!e.alive) continue;
+    e.x = e.baseX + Math.sin(t * 1.5 + e.phase) * 40;
+    e.y = e.baseY + Math.cos(t * 1.2 + e.phase) * 20;
+
+    if (player.invuln <= 0 && aabb(player, e)) {
+      if (player.vy > 100 && player.y + player.h < e.y + 10) {
+        e.alive = false;
+        player.vy = -300;
+        spawnParticles(e.x, e.y, `hsl(${e.hue}, 90%, 60%)`, 15);
+        triggerShake(6, 0.15);
+      } else {
+        hurtPlayer(false);
+      }
+    }
+  }
+
+  for (const s of level.stars) {
+    if (s.collected) continue;
+    const dx = (player.x + player.w / 2) - s.x;
+    const dy = (player.y + player.h / 2) - s.y;
+    if (dx * dx + dy * dy < 30 * 30) {
+      s.collected = true;
+      collectedStars++;
+      document.getElementById('stars').textContent = collectedStars;
+      spawnParticles(s.x, s.y, '#ffe066', 12);
+    }
+  }
+
+  const pt = level.portal;
+  const dx = (player.x + player.w / 2) - pt.x;
+  const dy = (player.y + player.h / 2) - pt.y;
+  if (dx * dx + dy * dy < (pt.r + 10) * (pt.r + 10)) {
+    levelComplete();
+  }
+}
+
+function updateLivesUI() {
+  document.getElementById('lives').textContent = '♥'.repeat(Math.max(0, player.lives)) || '—';
+}
+function showHint(text, duration = 3000) {
+  const h = document.getElementById('hint');
+  h.textContent = text;
+  h.classList.add('show');
+  clearTimeout(h._t);
+  h._t = setTimeout(() => h.classList.remove('show'), duration);
+}
+
+let gameState = 'MENU';
+let currentLevel = 1;
+let collectedStars = 0;
+let totalStars = 0;
+let lastTime = 0;
+let accumulator = 0;
+const FIXED_DT = 1 / 60;
+
+function startGame() {
+  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('tutorial').classList.remove('hidden');
+}
+function startTutorialLevel() {
+  document.getElementById('tutorial').classList.add('hidden');
+  currentLevel = 1;
+  collectedStars = 0;
+  document.getElementById('stars').textContent = 0;
+  loadLevel(1);
+  gameState = 'PLAYING';
+  showHint('💡 Иди вправо (D или →) и прыгай (SPACE)', 4000);
+  setTimeout(() => showHint('✨ Собирай звёзды и доберись до портала!', 4000), 5000);
+}
+function loadLevel(n) {
+  level = generateLevel(n);
+  player.lives = 3;
+  updateLivesUI();
+  player.reset(50, H - 200);
+  camera.x = 0; camera.y = 0;
+  particles.length = 0;
+  document.getElementById('lvl').textContent = n;
+}
+function restartLevel() { loadLevel(currentLevel); }
+function levelComplete() {
+  gameState = 'LEVEL_COMPLETE';
+  totalStars += collectedStars;
+  document.getElementById('lcTitle').textContent = `УРОВЕНЬ ${currentLevel} ПРОЙДЕН!`;
+  document.getElementById('lcStars').textContent = collectedStars;
+  document.getElementById('lcTotal').textContent = totalStars;
+  const tips = [
+    '👩‍🚀 <b>Наставник:</b> Отличное начало! На следующем уровне платформы станут уже — тренируй точность прыжка.',
+    '👩‍🚀 <b>Наставник:</b> Видишь движущиеся платформы? Прыгай на них в верхней точке — так проще.',
+    '👩‍🚀 <b>Наставник:</b> Врагов можно побеждать, прыгая им на голову! Попробуй.',
+    '👩‍🚀 <b>Наставник:</b> С каждым уровнем разрывы растут. Используй coyote time — прыжок сработает даже если ты уже чуть сошла с края.',
+    '👩‍🚀 <b>Наставник:</b> Ты уже опытная астронавтка! Дальше будет серьёзно — но ты справишься.'
+  ];
+  document.getElementById('lcMentor').innerHTML = tips[Math.min(currentLevel - 1, tips.length - 1)];
+  document.getElementById('levelComplete').classList.remove('hidden');
+}
+function nextLevel() {
+  document.getElementById('levelComplete').classList.add('hidden');
+  currentLevel++;
+  collectedStars = 0;
+  document.getElementById('stars').textContent = 0;
+  loadLevel(currentLevel);
+  gameState = 'PLAYING';
+}
+function gameOver() {
+  gameState = 'GAME_OVER';
+  document.getElementById('goLevel').textContent = currentLevel;
+  document.getElementById('goStars').textContent = totalStars + collectedStars;
+  document.getElementById('gameOver').classList.remove('hidden');
+}
+function retryFromStart() {
+  document.getElementById('gameOver').classList.add('hidden');
+  currentLevel = 1;
+  collectedStars = 0;
+  totalStars = 0;
+  document.getElementById('stars').textContent = 0;
+  loadLevel(1);
+  gameState = 'PLAYING';
+}
+
+document.getElementById('startBtn').onclick = startGame;
+document.getElementById('tutorialStartBtn').onclick = startTutorialLevel;
+document.getElementById('nextLevelBtn').onclick = nextLevel;
+document.getElementById('retryBtn').onclick = retryFromStart;
+
+function loop(now) {
+  const frameDt = Math.min((now - lastTime) / 1000, 0.1);
+  lastTime = now;
+
+  if (gameState === 'PLAYING') {
+    accumulator += frameDt;
+    while (accumulator >= FIXED_DT) {
+      updatePlayer(FIXED_DT);
+      updateLevel(FIXED_DT);
+      accumulator -= FIXED_DT;
+    }
+    updateCamera();
+    updateParticles(frameDt);
+    updateShake(frameDt);
+  }
+
+  drawBackground();
+  if (level) {
+    for (const pl of level.platforms) drawPlatform(pl);
+    for (const s of level.stars) drawStar(s);
+    for (const e of level.enemies) drawEnemy(e);
+    drawPortal(level.portal);
+    drawParticles();
+    drawPlayer();
+  }
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(now => { lastTime = now; requestAnimationFrame(loop); });
+
+loadLevel(1);
+</script>
+</body>
+</html>
